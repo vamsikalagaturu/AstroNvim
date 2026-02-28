@@ -37,12 +37,6 @@ return {
     },
     -- enable servers that you already have installed without mason
     servers = {
-      -- "pyright"
-    },
-    -- customize language server configuration options passed to `lspconfig`
-    ---@diagnostic disable: missing-fields
-    config = {
-      -- clangd = { capabilities = { offsetEncoding = "utf-8" } },
     },
     -- customize how language servers are attached
     handlers = {
@@ -52,6 +46,20 @@ return {
       -- the key is the server that is being setup with `lspconfig`
       -- rust_analyzer = false, -- setting a handler to false will disable the set up of that language server
       -- pyright = function(_, opts) require("lspconfig").pyright.setup(opts) end -- or a custom handler function can be passed
+      -- simple pylsp config: disable/ignore some pycodestyle warnings
+      ["pylsp"] = function(_, opts)
+        local lspconfig = require("lspconfig")
+        opts = opts or {}
+        opts.settings = opts.settings or {}
+        opts.settings.pylsp = {
+          plugins = {
+            pycodestyle = { enabled = false },
+            pyflakes    = { enabled = true },
+            pylsp_mypy  = { enabled = false },
+          },
+        }
+        lspconfig.pylsp.setup(opts)
+      end,
     },
     -- Configure buffer local auto commands to add when attaching a language server
     autocmds = {
@@ -99,5 +107,54 @@ return {
       -- this would disable semanticTokensProvider for all clients
       -- client.server_capabilities.semanticTokensProvider = nil
     end,
+  },
+  specs = {
+    {
+      "AstroNvim/astrolsp",
+      opts = function(_, opts)
+        local maps = opts.mappings
+
+        -- LSP Restart - useful when building new packages in ROS2 workspace
+        maps.n["<Leader>lS"] = {
+          function()
+            -- Stop all LSP clients for current buffer and reload
+            vim.lsp.stop_client(vim.lsp.get_clients({ bufnr = 0 }))
+            vim.defer_fn(function()
+              vim.cmd("edit")
+            end, 100)
+          end,
+          desc = "Restart LSP (buffer)",
+        }
+
+        -- LSP Restart all clients
+        maps.n["<Leader>lX"] = {
+          function()
+            -- Stop all LSP clients and reload
+            vim.lsp.stop_client(vim.lsp.get_clients())
+            vim.defer_fn(function()
+              vim.cmd("edit")
+            end, 100)
+          end,
+          desc = "Restart all LSP clients",
+        }
+
+        -- Quick workspace reload (for compile_commands.json changes)
+        maps.n["<Leader>lW"] = {
+          function()
+            -- Notify LSP that workspace configuration changed
+            local clients = vim.lsp.get_clients({ bufnr = 0 })
+            for _, client in ipairs(clients) do
+              if client.workspace_folders then
+                client.notify("workspace/didChangeConfiguration", {
+                  settings = {},
+                })
+              end
+            end
+            vim.notify("LSP workspace configuration refreshed", vim.log.levels.INFO)
+          end,
+          desc = "Refresh LSP workspace config",
+        }
+      end,
+    },
   },
 }
